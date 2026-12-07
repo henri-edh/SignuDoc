@@ -1,0 +1,13 @@
+# Build context for deploy/Dockerfile. Added by the deployment (upstream has
+# no production image). Keep `deploy/` out of this list: the Dockerfile copies
+# deploy/docker-entrypoint.sh from the context.
+.git
+.github
+node_modules
+.next
+.data
+e2e
+playwright-report
+test-results
+coverage
+*.log
