@@ -52,7 +52,13 @@ jobs:
 
       - name: What is running now
         if: always()
+        env:
+          SIGNUDOC_ENV_FILE: /home/henri/repos/signudoc/.env
+          SIGNUDOC_DATA_DIR: /home/henri/repos/signudoc/data
         run: |
+          # compose renders the whole file before `ps`, so it needs the same
+          # three variables deploy.sh exports.
+          export SIGNUDOC_IMAGE="signudoc:${GITHUB_SHA:0:8}"
           {
             echo "### SignuDoc deploy"
             echo
@@ -66,6 +72,6 @@ jobs:
             echo
             echo '```'
             docker compose --project-directory "$PWD" -f deploy/docker-compose.yml \
-              --env-file /home/henri/repos/signudoc/.env ps 2>&1 || true
+              --env-file "$SIGNUDOC_ENV_FILE" ps 2>&1 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
