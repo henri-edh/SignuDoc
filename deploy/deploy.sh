@@ -64,10 +64,14 @@ wait_for_app() {
 }
 
 snapshot() {
-  local stamp dest
+  local stamp dest final
   stamp="$(date +%Y%m%d-%H%M%S)"
-  dest="$SIGNUDOC_BACKUP_DIR/pre-deploy-$stamp"
-  log "snapshot before deploy: $dest"
+  final="$SIGNUDOC_BACKUP_DIR/pre-deploy-$stamp"
+  # Written under .partial and renamed at the end, so a directory without the
+  # suffix is a complete snapshot and a leftover .partial is one to ignore.
+  dest="$final.partial"
+  log "snapshot before deploy: $final"
+  rm -rf "$dest"
   mkdir -p "$dest"
   chmod 700 "$SIGNUDOC_BACKUP_DIR" "$dest"
 
@@ -80,7 +84,8 @@ snapshot() {
       "$(basename "$SIGNUDOC_DATA_DIR")"
   cp "$SIGNUDOC_ENV_FILE" "$dest/env.bak"
   chmod 600 "$dest/env.bak"
-  log "data.tar.gz and env.bak ok ($(du -sh "$dest" | cut -f1))"
+  mv "$dest" "$final"
+  log "data.tar.gz and env.bak ok ($(du -sh "$final" | cut -f1))"
 }
 
 # --- preflight ------------------------------------------------------------
