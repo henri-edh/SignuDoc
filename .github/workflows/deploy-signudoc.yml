@@ -1,0 +1,71 @@
+name: Deploy SignuDoc to llm1
+
+# Deploys a commit of this repository to the internal install on llm1.
+#
+# This is the half of "keep your install up to date" that Vercel would do
+# (docs/self-hosting.md, "Keep your install up to date"). Here the copy is
+# deployed to a server instead, so the merge that the "Update SignuDoc"
+# workflow produces has to be built and started by something:
+#
+#   Update SignuDoc (weekly, or Run workflow)  ──►  pull request or merge
+#   merge into main                            ──►  this workflow
+#   this workflow                              ──►  deploy/deploy.sh on llm1
+#
+# The job runs on the repository's self-hosted runner (`signudoc` label),
+# which is a systemd service on llm1:
+#
+#   /home/henri/actions-runner-signudoc
+#   systemctl status actions.runner.henri-edh-SignuDoc.llm1-signudoc.service
+#
+# Safety rules for that runner, since this repository is public:
+#   - only `push` to main and manual dispatch trigger it, never
+#     `pull_request`: a pull request from a fork must not execute on the
+#     server that holds the signed documents;
+#   - the job asks for no secrets and only checks the code out;
+#   - it runs deploy/deploy.sh, which snapshots the database, ./data and .env
+#     before it builds, and puts the previous image back if the new one does
+#     not answer.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-signudoc
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and start on llm1
+    if: github.repository == 'henri-edh/SignuDoc' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, signudoc]
+    timeout-minutes: 45
+    steps:
+      - name: Check out the commit being deployed
+        uses: actions/checkout@v4
+
+      - name: Deploy
+        run: ./deploy/deploy.sh
+
+      - name: What is running now
+        if: always()
+        run: |
+          {
+            echo "### SignuDoc deploy"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| commit | \`${GITHUB_SHA:0:8}\` |"
+            echo "| image | \`signudoc:${GITHUB_SHA:0:8}\` |"
+            echo "| version | \`$(node -p "require('./package.json').version" 2>/dev/null || echo unknown)\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo
+            echo '```'
+            docker compose --project-directory "$PWD" -f deploy/docker-compose.yml \
+              --env-file /home/henri/repos/signudoc/.env ps 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

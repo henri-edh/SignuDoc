@@ -36,6 +36,7 @@ import { enforceSessionLimits } from "../session-controls.ts";
 import { clearFailedSignIns } from "../sign-in-security.ts";
 import {
   getEnv,
+  readEnv,
   resolveDeploymentOrigins,
   type EnvSource,
 } from "../utils/env.ts";
@@ -363,6 +364,16 @@ export function createAppAuth({
       // URLs, which are the same app and so are trusted too.
       for (const origin of resolveDeploymentOrigins(env)) {
         addTrustedOrigin(trustedOrigins, origin);
+      }
+
+      // Local addition, not upstream: further origins this install answers
+      // on and should accept sign-ins from — the tailnet and short host names
+      // that Apache also serves, in EXTRA_TRUSTED_ORIGINS (comma separated).
+      // Upstream has no such setting; APP_URL alone would refuse them with
+      // INVALID_ORIGIN. See deploy/README.md.
+      const extraTrustedOrigins = readEnv(env, "EXTRA_TRUSTED_ORIGINS") ?? "";
+      for (const origin of extraTrustedOrigins.split(",")) {
+        addTrustedOrigin(trustedOrigins, origin.trim() || undefined);
       }
 
       return Array.from(trustedOrigins);

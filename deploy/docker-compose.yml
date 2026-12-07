@@ -1,0 +1,68 @@
+# The internal SignuDoc install on llm1.
+#
+# Not to be confused with the repository's own docker-compose.yml, which is
+# upstream's throwaway Postgres for development (it publishes 5432 and has a
+# well-known password). This file runs the real stack:
+#
+#   - project name "signudoc", service names app/db, volume "signudoc-db" and
+#     network "signudoc-internal" all match the install that has been running
+#     since 0.8.0, so `up -d` replaces the app container and leaves the
+#     database container, its volume and every document in it in place;
+#   - the app is published on loopback only (127.0.0.1:3210) and Apache
+#     terminates TLS in front of it (see /etc/apache2/sites-available/signudoc.conf);
+#   - secrets come from the install's .env, which stays on the host and is
+#     never part of this repository.
+#
+# deploy/deploy.sh renders no file and edits nothing in place: it exports the
+# three variables below and runs `docker compose up -d`.
+name: signudoc
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: signudoc
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the install .env}
+      POSTGRES_DB: signudoc
+    volumes:
+      - signudoc-db:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U signudoc -d signudoc"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  app:
+    # Set by deploy.sh to signudoc:<commit>; never a floating tag.
+    image: ${SIGNUDOC_IMAGE:?set SIGNUDOC_IMAGE (deploy/deploy.sh does this)}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - ${SIGNUDOC_ENV_FILE:?set SIGNUDOC_ENV_FILE}
+    # Loopback only: Apache publishes it on the internal HTTPS vhost.
+    ports:
+      - "127.0.0.1:3210:3210"
+    volumes:
+      # Signed PDFs, certificates, uploads and the seal key live here.
+      - ${SIGNUDOC_DATA_DIR:?set SIGNUDOC_DATA_DIR}:/app/.data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 3210 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+
+networks:
+  internal:
+    name: signudoc-internal
+
+volumes:
+  signudoc-db:
+    name: signudoc-db
