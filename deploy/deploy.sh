@@ -93,7 +93,15 @@ TAG="$(git -C "$REPO_ROOT" rev-parse --short=8 HEAD)"
 IMAGE="signudoc:$TAG"
 PREV_IMAGE="$(docker inspect --format '{{.Config.Image}}' "$APP_CONTAINER" 2>/dev/null || true)"
 
+# The compose file reads SIGNUDOC_IMAGE, and compose interpolates the whole
+# file even for `exec` against the running database, so it has to be set
+# before the snapshot, not only before `up`.
+export SIGNUDOC_IMAGE="$IMAGE"
+
 log "deploying $IMAGE (previously: ${PREV_IMAGE:-none})"
+
+# Catch a compose file that cannot render before anything is touched.
+"${COMPOSE[@]}" config -q || { log "compose file does not render with this env file"; exit 1; }
 
 snapshot
 
@@ -102,7 +110,6 @@ log "building $IMAGE"
 docker build -f "$REPO_ROOT/deploy/Dockerfile" -t "$IMAGE" "$REPO_ROOT"
 
 # --- swap -----------------------------------------------------------------
-export SIGNUDOC_IMAGE="$IMAGE"
 
 rollback() {
   if [ -z "$PREV_IMAGE" ]; then
