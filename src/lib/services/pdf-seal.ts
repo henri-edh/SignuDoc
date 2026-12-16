@@ -479,6 +479,43 @@ function nameSealField(pdfDocument: PDFDocument): void {
 }
 
 /**
+ * A text for @signpdf's placeholder, which wraps what it is given in
+ * PDFString.of: that writes the low byte of every character, as it is, between
+ * parentheses. A Thai (or any non-Latin-1) name would become unreadable bytes
+ * and a ")" in a name would end the string early. So this returns the string's
+ * final bytes, one character per byte: plain text with its parentheses and
+ * backslashes escaped, or UTF-16BE behind a byte-order mark (the PDF text-string
+ * encoding for anything outside ASCII) with the bytes that need it escaped.
+ */
+export function pdfLiteralText(value: string): string {
+  const escape = (byte: number): string =>
+    byte === 0x28 || byte === 0x29 || byte === 0x5c
+      ? `\\${String.fromCharCode(byte)}`
+      : byte === 0x0d
+        ? "\\r"
+        : byte === 0x0a
+          ? "\\n"
+          : String.fromCharCode(byte);
+  const isAscii = /^[\x00-\x7f]*$/.test(value);
+
+  if (isAscii) {
+    return Array.from(value, (character) =>
+      escape(character.charCodeAt(0)),
+    ).join("");
+  }
+
+  let encoded = "\xfe\xff";
+
+  for (let index = 0; index < value.length; index += 1) {
+    const unit = value.charCodeAt(index);
+
+    encoded += escape(unit >> 8) + escape(unit & 0xff);
+  }
+
+  return encoded;
+}
+
+/**
  * Adds the seal's placeholder to the document, saves it, and writes the
  * byte range the seal will cover into the saved file. Nothing may change
  * the document after this.
@@ -490,11 +527,11 @@ export async function prepareSealedPdf(
   resolveFormEntries(pdfDocument);
   pdflibAddPlaceholder({
     appName: "SignuDoc",
-    contactInfo: options.contactInfo ?? "",
-    location: options.location ?? "",
-    name: options.name,
+    contactInfo: pdfLiteralText(options.contactInfo ?? ""),
+    location: pdfLiteralText(options.location ?? ""),
+    name: pdfLiteralText(options.name),
     pdfDoc: pdfDocument,
-    reason: options.reason,
+    reason: pdfLiteralText(options.reason),
     signatureLength: SIGNATURE_PLACEHOLDER_BYTES,
     signingTime: options.signingTime ?? new Date(),
     subFilter: SUBFILTER_ETSI_CADES_DETACHED,
@@ -589,6 +626,21 @@ export async function saveSealedPdf(
 export type GeneratedSealIdentity = SealIdentity & { certificatePem: string };
 
 /**
+ * Whether a certificate can be read back. Sealing parses it, so one that
+ * cannot be (an older install wrote a Thai name into its own certificate as
+ * PrintableString) must be replaced rather than reused.
+ */
+export function isReadableCertificatePem(pem: string): boolean {
+  try {
+    forge.pki.certificateFromPem(pem);
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * A certificate made and signed by the install itself. It proves only that
  * the holder of this key sealed the file, which is what tamper evidence needs.
  */
@@ -619,13 +671,23 @@ export function createSelfSignedSealIdentity({
   certificate.validity.notBefore = now;
   certificate.validity.notAfter = notAfter;
 
+  // UTF8String, not forge's default PrintableString, which keeps only the low
+  // byte of each character: a Thai name made a certificate that could not be
+  // read back at all, and "Łukasz" became "Aukasz".
+  // (The typings call this field a Class, but it holds a Type.)
+  const utf8 = forge.asn1.Type.UTF8 as unknown as forge.asn1.Class;
   const subject = [
-    { name: "commonName", value: truncateToWholeCharacters(commonName, 64) },
+    {
+      name: "commonName",
+      value: truncateToWholeCharacters(commonName, 64),
+      valueTagClass: utf8,
+    },
     ...(organization
       ? [
           {
             name: "organizationName",
             value: truncateToWholeCharacters(organization, 64),
+            valueTagClass: utf8,
           },
         ]
       : []),

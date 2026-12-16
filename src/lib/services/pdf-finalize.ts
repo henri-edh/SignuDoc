@@ -207,6 +207,8 @@ function formatAuditTimestamp(timestamp: number | null | undefined): string {
   return value.toISOString().replace(".000Z", " UTC");
 }
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 function chunkLongWord(
   font: TextFace,
   size: number,
@@ -220,7 +222,9 @@ function chunkLongWord(
   const chunks: string[] = [];
   let buffer = "";
 
-  for (const character of word) {
+  // By grapheme cluster, not code point, so a Thai tone mark or vowel is
+  // never cut off from the letter it sits on.
+  for (const { segment: character } of graphemes.segment(word)) {
     const candidate = `${buffer}${character}`;
 
     if (buffer && font.widthOfTextAtSize(candidate, size) > maxWidth) {

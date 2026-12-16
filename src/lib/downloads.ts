@@ -10,6 +10,7 @@ import {
   envelopeRecordSchema,
   type EnvelopeRecord,
 } from "./schemas/envelope.ts";
+import type { SelectionRule } from "./field-choices.ts";
 import { truncateToWholeCharacters } from "./text-truncate.ts";
 import { fieldRecordSchema, type FieldRecord } from "./schemas/field.ts";
 import { signerRecordSchema, type SignerRecord } from "./schemas/signer.ts";
@@ -93,6 +94,8 @@ type FieldRow = {
   dateFormat: DateFormat | null;
   envelopeId: string;
   groupId: string | null;
+  selectionCount: number | null;
+  selectionRule: SelectionRule | null;
   height: number;
   id: string;
   imageKey: string | null;
@@ -178,6 +181,8 @@ function mapFieldRow(row: FieldRow): FieldRecord {
     envelopeId: row.envelopeId,
     dateFormat: row.dateFormat ?? undefined,
     groupId: row.groupId ?? undefined,
+    selectionCount: row.selectionCount ?? undefined,
+    selectionRule: row.selectionRule ?? undefined,
     height: row.height,
     id: row.id,
     imageKey: row.imageKey,
@@ -486,6 +491,8 @@ async function listFieldsForEnvelope(
         checked,
         options,
         group_id AS "groupId",
+        selection_rule AS "selectionRule",
+        selection_count AS "selectionCount",
         date_format AS "dateFormat",
         submitted_at AS "submittedAt",
         created_at AS "createdAt",

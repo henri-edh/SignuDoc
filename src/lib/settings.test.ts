@@ -14,6 +14,7 @@ const stored: AppSettings = {
   consentAtFinish: false,
   consentDisclosure: null,
   emailReadyAt: null,
+  emailReadyVia: null,
   logoVersion: null,
   organizationName: "Acme Corp",
   part11Mode: false,

@@ -369,7 +369,7 @@ export function OrganizationSettings({
                 error={errors.senderAddress}
                 helper={
                   values.senderAddressFromEnv
-                    ? "Set by the RESEND_FROM_EMAIL environment variable."
+                    ? "Set by the EMAIL_FROM (or RESEND_FROM_EMAIL) environment variable."
                     : "The address emails come from, at a domain you own. A subdomain such as notifications@sign.yourcompany.com keeps this site's mail apart from your everyday email."
                 }
                 label="Send email from"
@@ -765,7 +765,8 @@ function EmailSetupPanel() {
     status !== null &&
     status.state !== "missing_key" &&
     status.state !== "capture" &&
-    status.state !== "capture_refused";
+    status.state !== "capture_refused" &&
+    status.state !== "smtp_incomplete";
 
   return (
     <div className="space-y-5 border-t border-(--border) pt-8" id="email-setup">
@@ -1030,6 +1031,33 @@ function describeEmailStatus(status: EmailStatus): {
         ],
         ready: false,
         title: "Finish the domain in Resend",
+      };
+    case "smtp_incomplete":
+      return {
+        lines: [
+          `EMAIL_DRIVER=smtp is set, but ${status.missing.join(", ")} ${status.missing.length === 1 ? "is" : "are"} not, so nothing can be sent: no sign-up confirmations and no signing invitations.`,
+        ],
+        ready: false,
+        steps: [
+          {
+            text: `Set ${status.missing.join(", ")} where this site runs, along with SMTP_USERNAME and SMTP_PASSWORD if your server wants a login, and EMAIL_FROM for the sender it accepts.`,
+          },
+          { text: "Restart the app, then reload this page." },
+        ],
+        title: "SMTP is not set up yet",
+      };
+    case "smtp":
+      return {
+        lines: [
+          `Emails are sent from ${status.senderAddress} through the SMTP server ${status.host}. The server decides which senders it accepts, so the domain must be verified there.`,
+          status.verified
+            ? "A test email from this sender got through this server."
+            : "No test email has got through this server with this sender and login yet. Send yourself one. If it arrives, email is working.",
+        ],
+        ready: status.verified,
+        title: status.verified
+          ? "Email is working"
+          : "Check that email gets through",
       };
     case "ready":
       return {

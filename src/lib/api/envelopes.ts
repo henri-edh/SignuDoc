@@ -18,6 +18,7 @@ import {
   deadlineDaysSchema,
   reminderIntervalDaysSchema,
 } from "../schemas/envelope.ts";
+import { selectionRuleNeedsAnswer, selectionRules } from "../field-choices.ts";
 import { fieldTypeSchema } from "../schemas/field.ts";
 import { dateFormats } from "../signing-date.ts";
 import {
@@ -100,6 +101,8 @@ const apiFieldSchema = z.object({
   options: z.array(z.string()).optional(),
   page: z.number().int().positive(),
   required: z.boolean().optional(),
+  selectionCount: z.number().int().optional(),
+  selectionRule: z.enum(selectionRules).optional(),
   signer: refSchema,
   type: fieldTypeSchema,
   width: z.number().finite().gt(0).max(1),
@@ -325,7 +328,12 @@ export async function createEnvelopeForApi(
           label: field.label,
           options: field.options,
           page: field.page,
-          required: field.required ?? true,
+          // A checkbox group's rule says whether its boxes need an answer.
+          required: field.selectionRule
+            ? selectionRuleNeedsAnswer(field.selectionRule)
+            : (field.required ?? true),
+          selectionCount: field.selectionCount,
+          selectionRule: field.selectionRule,
           signerId: idByRef.get(field.signer),
           type: field.type,
           width: field.width,

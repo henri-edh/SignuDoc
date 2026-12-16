@@ -167,6 +167,14 @@ Things to know:
   down. Types: `signature`, `initials`, `date`, `name` (filled in with the
   signer's name when they sign), `text`, `checkbox`, `number`, `dropdown`
   (with `options`), `radio` (buttons with one `groupId` are one question).
+  Checkboxes may share a `groupId` too: the boxes of a group are one question,
+  and each of them carries the group's `selectionRule` (`at_least`,
+  `at_most`, `exactly` or `all`) and, except for `all`, a `selectionCount`
+  from 1 to 20. With `"selectionRule": "at_least", "selectionCount": 1` the
+  signer ticks at least one box; with `at_most` and `5`, no more than five;
+  with `all`, every box. A grouped checkbox's `required` follows its rule
+  (only an `at_most` group is optional), and a group needs at least two boxes
+  and a rule it can meet before the envelope is sent.
   `required` defaults to `true`. `signature`, `initials`, `date` and `name`
   fields are always required (`"required": false` is refused with 400); only
   `text`, `checkbox`, `number`, `dropdown` and `radio` fields may be set to

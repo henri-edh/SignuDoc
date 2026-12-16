@@ -515,6 +515,8 @@ export async function saveEnvelopeAsTemplate(
               options: field.options,
               page: field.page,
               required: field.required,
+              selectionCount: field.selectionCount,
+              selectionRule: field.selectionRule,
               signerId: roleId,
               type: field.type,
               width: field.width,
